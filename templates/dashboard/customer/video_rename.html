@@ -1,0 +1,22 @@
+{% extends "dashboard/base_dashboard.html" %}
+{% block title %}Rename video · VideoCraft AI{% endblock %}
+
+{% block dashboard %}
+<header class="page-title">
+  <h1>Rename video</h1>
+</header>
+
+<form method="post" class="card" novalidate>
+  {% csrf_token %}
+  <label for="{{ form.title.id_for_label }}">Video title</label>
+  {{ form.title }}
+  {% for error in form.title.errors %}
+    <p class="field-error" role="alert">{{ error }}</p>
+  {% endfor %}
+  <p class="muted">Use at least 3 characters. Maximum 150.</p>
+  <div class="actions">
+    <button class="btn" type="submit">Save title</button>
+    <a class="btn secondary" href="{% url 'dashboard:video_manager' %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

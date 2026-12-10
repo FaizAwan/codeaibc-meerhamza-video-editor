@@ -1,0 +1,116 @@
+{% extends "dashboard/base_dashboard.html" %}
+{% block title %}My videos · VideoCraft AI{% endblock %}
+
+{% block dashboard %}
+<header class="page-title">
+  <div>
+    <h1>My videos</h1>
+    <p class="muted">Search, rename, duplicate and manage everything you have created.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{% url 'videos:create' %}">+ New video</a>
+  </div>
+</header>
+
+<section class="grid" aria-label="Usage overview">
+  <div class="card stat"><div class="label">Total videos</div><div class="value">{{ overview.total }}</div></div>
+  <div class="card stat"><div class="label">Ready</div><div class="value">{{ overview.ready }}</div></div>
+  <div class="card stat"><div class="label">In progress</div><div class="value">{{ overview.in_progress }}</div></div>
+  <div class="card stat"><div class="label">Credits spent</div><div class="value">{{ overview.credits_spent|default:0 }}</div></div>
+</section>
+
+<form method="get" class="card filter-bar" role="search" aria-label="Filter videos">
+  <div class="form-row">
+    <div>
+      <label for="{{ filter_form.q.id_for_label }}">Search</label>
+      {{ filter_form.q }}
+    </div>
+    <div>
+      <label for="{{ filter_form.status.id_for_label }}">Status</label>
+      {{ filter_form.status }}
+    </div>
+    <div>
+      <label for="{{ filter_form.sort.id_for_label }}">Sort by</label>
+      {{ filter_form.sort }}
+    </div>
+  </div>
+  <div class="actions">
+    <button class="btn" type="submit">Apply filters</button>
+    <a class="btn secondary" href="{% url 'dashboard:video_manager' %}">Reset</a>
+  </div>
+</form>
+
+<form method="post" action="{% url 'dashboard:video_bulk_action' %}" class="card" id="bulk-form">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="delete">
+  <div class="actions bulk-bar">
+    <label class="checkbox-label"><input type="checkbox" id="select-all"> Select all on this page</label>
+    <button class="btn danger" type="submit" id="bulk-delete" disabled>Delete selected</button>
+  </div>
+
+  {% if page.object_list %}
+  <ul class="manage-list" role="list">
+    {% for video in page.object_list %}
+    <li class="manage-item card">
+      <label class="checkbox-label">
+        <input type="checkbox" name="video_ids" value="{{ video.pk }}" class="row-check" aria-label="Select {{ video.title }}">
+      </label>
+      <div class="manage-info">
+        <h3>{{ video.title }}</h3>
+        <p class="muted">{{ video.get_tool_display }} · {{ video.get_status_display }} · {{ video.created_at|date:"M j, Y" }}</p>
+      </div>
+      <div class="manage-actions actions">
+        <a class="btn secondary" href="{% url 'dashboard:video_rename' video.pk %}">Rename</a>
+        <a class="btn secondary" href="{% url 'videos:video_detail' video.pk %}">Open</a>
+        <form method="post" action="{% url 'dashboard:video_duplicate' video.pk %}">
+          {% csrf_token %}
+          <button class="btn secondary" type="submit">Duplicate</button>
+        </form>
+        <a class="btn danger" href="{% url 'dashboard:video_delete_confirm' video.pk %}">Delete</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No videos match your filters. <a href="{% url 'videos:create' %}">Create your first video</a>.</p>
+  {% endif %}
+</form>
+
+{% if page.has_other_pages %}
+<nav class="pagination" aria-label="Pagination">
+  {% if page.has_previous %}<a class="btn secondary" href="?page={{ page.previous_page_number }}">Previous</a>{% endif %}
+  <span class="muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn secondary" href="?page={{ page.next_page_number }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+
+<section class="card" aria-labelledby="activity-title">
+  <h3 id="activity-title">Recent credit activity</h3>
+  {% for tx in recent_activity %}
+    <p class="muted">{{ tx.created_at|date:"M j, H:i" }} · {{ tx.get_kind_display }} · {{ tx.amount }} credits {% if tx.note %}· {{ tx.note }}{% endif %}</p>
+  {% empty %}
+    <p class="muted">No credit activity yet.</p>
+  {% endfor %}
+</section>
+
+<script>
+  (function () {
+    const selectAll = document.getElementById("select-all");
+    const checks = Array.from(document.querySelectorAll(".row-check"));
+    const bulkBtn = document.getElementById("bulk-delete");
+    function refresh() {
+      const selected = checks.filter((c) => c.checked).length;
+      bulkBtn.disabled = selected === 0;
+      bulkBtn.textContent = selected ? `Delete ${selected} selected` : "Delete selected";
+      selectAll.checked = checks.length > 0 && selected === checks.length;
+    }
+    selectAll.addEventListener("change", () => { checks.forEach((c) => { c.checked = selectAll.checked; }); refresh(); });
+    checks.forEach((c) => c.addEventListener("change", refresh));
+    document.getElementById("bulk-form").addEventListener("submit", (e) => {
+      const count = checks.filter((c) => c.checked).length;
+      if (!confirm(`Delete ${count} video(s)? This cannot be undone.`)) e.preventDefault();
+    });
+    refresh();
+  })();
+</script>
+{% endblock %}

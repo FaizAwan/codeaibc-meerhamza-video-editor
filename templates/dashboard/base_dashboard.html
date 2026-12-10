@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% comment %}
+Shared shell for every private dashboard page.
+Adds noindex so private pages never appear in search results.
+{% endcomment %}
+
+{% block head_extra %}
+  <meta name="robots" content="noindex, nofollow">
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell">
+  <aside class="dash-sidebar" aria-label="Dashboard navigation">
+    <nav class="dash-nav">
+      <a href="{% url 'dashboard:customer_home' %}">Overview</a>
+      <a href="{% url 'dashboard:video_manager' %}">My videos</a>
+      <a href="{% url 'dashboard:my_projects' %}">Projects</a>
+      <a href="{% url 'videos:create' %}">Create video</a>
+      <a href="{% url 'accounts:profile' %}">Account</a>
+    </nav>
+  </aside>
+  <section class="dash-main" id="main">
+    {% if messages %}
+      {% for message in messages %}
+        <div class="flash {% if message.tags == 'error' %}error{% endif %}" role="status">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+    {% block dashboard %}{% endblock %}
+  </section>
+</div>
+{% endblock %}

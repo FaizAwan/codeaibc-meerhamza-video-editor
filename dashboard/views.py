@@ -11,6 +11,8 @@ from django.views.decorators.http import require_http_methods
 from core.models import ContactMessage
 from videos.models import ActivityLog, CreditTransaction, Payment, Project, Subscription, SupportTicket, Video
 
+from .forms import VideoBulkActionForm, VideoFilterForm, VideoRenameForm
+
 User = get_user_model()
 
 
@@ -165,3 +167,131 @@ def staff_home(request):
         return denied
     tickets = SupportTicket.objects.select_related("user").filter(status__in=[SupportTicket.Status.OPEN, SupportTicket.Status.IN_PROGRESS])
     return render(request, "dashboard/staff/home.html", {"tickets": tickets[:20], "messages_count": ContactMessage.objects.filter(is_read=False).count()})
+
+
+# ---------------------------------------------------------------------------
+# Customer video management (added): filter/sort/search, rename, duplicate,
+# delete with confirmation, bulk delete and a usage overview.
+# All actions are scoped to request.user so users only touch their own videos.
+# ---------------------------------------------------------------------------
+
+@login_required
+def video_manager(request):
+    """Searchable, filterable, paginated list of the customer's videos with a usage overview."""
+    denied = _require_role(request, lambda u: u.is_customer)
+    if denied:
+        return denied
+    user = request.user
+    filter_form = VideoFilterForm(request.GET or None)
+    videos = Video.objects.filter(owner=user).select_related("project")
+
+    if filter_form.is_valid():
+        data = filter_form.cleaned_data
+        if data.get("q"):
+            videos = videos.filter(Q(title__icontains=data["q"]) | Q(prompt__icontains=data["q"]))
+        if data.get("status"):
+            videos = videos.filter(status=data["status"])
+        videos = videos.order_by(data.get("sort") or "-created_at")
+    else:
+        videos = videos.order_by("-created_at")
+
+    page = Paginator(videos, 12).get_page(request.GET.get("page"))
+    overview = {
+        "total": Video.objects.filter(owner=user).count(),
+        "ready": Video.objects.filter(owner=user, status=Video.Status.READY).count(),
+        "in_progress": Video.objects.filter(owner=user, status__in=[Video.Status.QUEUED, Video.Status.PROCESSING]).count(),
+        "credits_spent": CreditTransaction.objects.filter(user=user, kind=CreditTransaction.Kind.USAGE).aggregate(s=Sum("amount"))["s"] or 0,
+    }
+    recent_activity = CreditTransaction.objects.filter(user=user)[:6]
+    context = {
+        "page": page,
+        "filter_form": filter_form,
+        "bulk_form": VideoBulkActionForm(owner=user),
+        "overview": overview,
+        "recent_activity": recent_activity,
+    }
+    return render(request, "dashboard/customer/video_manager.html", context)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def video_rename(request, pk):
+    denied = _require_role(request, lambda u: u.is_customer)
+    if denied:
+        return denied
+    video = get_object_or_404(Video, pk=pk, owner=request.user)
+    form = VideoRenameForm(request.POST or None, instance=video)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f'Renamed to "{video.title}".')
+        return redirect("dashboard:video_manager")
+    return render(request, "dashboard/customer/video_rename.html", {"form": form, "video": video})
+
+
+@login_required
+@require_http_methods(["POST"])
+def video_duplicate(request, pk):
+    """Copies a video's settings into a new record. Does not charge credits: the copy is a draft
+    that must be generated again through the normal create flow (keeps credit accounting correct)."""
+    denied = _require_role(request, lambda u: u.is_customer)
+    if denied:
+        return denied
+    original = get_object_or_404(Video, pk=pk, owner=request.user)
+    copy = Video.objects.create(
+        owner=request.user,
+        project=original.project,
+        title=f"{original.title} (copy)"[:150],
+        prompt=original.prompt,
+        tool=original.tool,
+        aspect_ratio=original.aspect_ratio,
+        duration_seconds=original.duration_seconds,
+        resolution=original.resolution,
+        style=original.style,
+        voice=original.voice,
+        music=original.music,
+        status=Video.Status.QUEUED,
+        progress=0,
+        credits_used=0,
+        is_demo=original.is_demo,
+    )
+    ActivityLog.log(request.user, "video.duplicate", f"Duplicated video #{original.pk} as #{copy.pk}", request.META.get("REMOTE_ADDR"))
+    messages.success(request, "Copy created as a draft. Generate it again from the create page to use credits.")
+    return redirect("dashboard:video_manager")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def video_delete_confirm(request, pk):
+    """GET shows a confirmation page; POST deletes. Deletion is never triggered by a plain link."""
+    denied = _require_role(request, lambda u: u.is_customer)
+    if denied:
+        return denied
+    video = get_object_or_404(Video, pk=pk, owner=request.user)
+    if request.method == "POST":
+        title = video.title
+        video.delete()
+        ActivityLog.log(request.user, "video.delete", f"Deleted video '{title}'", request.META.get("REMOTE_ADDR"))
+        messages.success(request, f'Deleted "{title}".')
+        return redirect("dashboard:video_manager")
+    return render(request, "dashboard/customer/video_delete.html", {"video": video})
+
+
+@login_required
+@require_http_methods(["POST"])
+def video_bulk_action(request):
+    denied = _require_role(request, lambda u: u.is_customer)
+    if denied:
+        return denied
+    form = VideoBulkActionForm(request.POST, owner=request.user)
+    if not form.is_valid():
+        for error in form.errors.get("video_ids", []) + form.errors.get("action", []):
+            messages.error(request, error)
+        return redirect("dashboard:video_manager")
+    if form.cleaned_data["action"] == "delete":
+        videos = list(form.cleaned_data["video_ids"])
+        count = len(videos)
+        for video in videos:
+            video.delete()
+        ActivityLog.log(request.user, "video.bulk_delete", f"Bulk deleted {count} video(s)", request.META.get("REMOTE_ADDR"))
+        messages.success(request, f"Deleted {count} video(s).")
+    return redirect("dashboard:video_manager")

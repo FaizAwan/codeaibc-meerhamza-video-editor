@@ -15,5 +15,10 @@ urlpatterns = [
     path("customer/", views.customer_home, name="customer_home"),
     path("customer/projects/", views.my_projects, name="my_projects"),
     path("customer/videos/", views.my_videos, name="my_videos"),
+    path("customer/manage/", views.video_manager, name="video_manager"),
+    path("customer/manage/bulk/", views.video_bulk_action, name="video_bulk_action"),
+    path("customer/manage/<int:pk>/rename/", views.video_rename, name="video_rename"),
+    path("customer/manage/<int:pk>/duplicate/", views.video_duplicate, name="video_duplicate"),
+    path("customer/manage/<int:pk>/delete/", views.video_delete_confirm, name="video_delete_confirm"),
     path("staff/", views.staff_home, name="staff_home"),
 ]

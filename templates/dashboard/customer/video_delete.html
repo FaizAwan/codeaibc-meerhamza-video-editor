@@ -1,0 +1,18 @@
+{% extends "dashboard/base_dashboard.html" %}
+{% block title %}Delete video · VideoCraft AI{% endblock %}
+
+{% block dashboard %}
+<header class="page-title">
+  <h1>Delete video?</h1>
+</header>
+
+<section class="card" role="alertdialog" aria-labelledby="del-title" aria-describedby="del-desc">
+  <h2 id="del-title" class="h3-like">“{{ video.title }}”</h2>
+  <p id="del-desc" class="muted">This permanently removes the video. Credits already used are not refunded.</p>
+  <form method="post" class="actions">
+    {% csrf_token %}
+    <button class="btn danger" type="submit">Yes, delete video</button>
+    <a class="btn secondary" href="{% url 'dashboard:video_manager' %}">Keep video</a>
+  </form>
+</section>
+{% endblock %}
