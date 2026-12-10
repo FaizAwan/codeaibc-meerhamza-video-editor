@@ -1,0 +1,4 @@
+# Production backend: PostgreSQL via psycopg 3 and Django REST Framework.
+-r requirements.txt
+psycopg[binary]==3.2.1
+djangorestframework==3.15.2

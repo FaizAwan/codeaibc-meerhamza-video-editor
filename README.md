@@ -1,2 +1,5 @@
-# codeaibc-meerhamza-video-editor
-video editor by meer
+# video editor
+
+Built by **meer** with CodeAIBC Studio.
+
+Live website: https://codeaibc.commandercity.org/meerhamza/video-editor/
